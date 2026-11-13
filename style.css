@@ -792,6 +792,7 @@ label {
 
 input[type=text],
 input[type=password],
+input[type=email],
 input[type=date],
 input[type=time],
 textarea {
@@ -1667,3 +1668,10 @@ select:focus { outline: none; border-color: var(--muted) }
 #auth-msg { min-height: 1.2em; margin: 10px 0 0; font-size: 13px; color: #e5484d }
 #auth-msg.ok { color: inherit; opacity: .7 }
 #ov-auth .sub { margin: 4px 0 0 }
+
+/* Mostrar/ocultar contraseña */
+.pw { position: relative }
+.pw input { padding-right: 44px }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; color: inherit; opacity: .55; cursor: pointer; border-radius: 8px; padding: 0 }
+.pw-eye:hover, .pw-eye[aria-pressed=true] { opacity: 1 }
+.pw-eye .ic { width: 18px; height: 18px }

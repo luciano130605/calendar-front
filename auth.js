@@ -63,8 +63,8 @@
     }
 
     function mostrarLogin(msg) {
-        $('auth-pass').value = ''; ponerMensaje(msg || '');
-        showOverlay('ov-auth'); setTimeout(() => $('auth-user').focus(), 50);
+        $('auth-pass').value = ''; verClave(false); ponerMensaje(msg || '');
+        showOverlay('ov-auth'); setTimeout(() => $('auth-email').focus(), 50);
     }
     function ponerMensaje(t, ok) { const m = $('auth-msg'); m.textContent = t; m.className = ok ? 'ok' : '' }
     function modo(registro) {
@@ -77,15 +77,22 @@
     }
 
     $('auth-toggle').onclick = () => modo(!modoRegistro);
+    function verClave(ver) {
+        $('auth-pass').type = ver ? 'text' : 'password';
+        $('auth-eye').setAttribute('aria-pressed', String(ver));
+        $('auth-eye').setAttribute('aria-label', ver ? 'Ocultar contraseña' : 'Mostrar contraseña');
+        $('auth-eye').querySelector('use').setAttribute('href', ver ? '#i-eye-off' : '#i-eye');
+    }
+    $('auth-eye').onclick = () => verClave($('auth-pass').type === 'password');
     $('auth-form').onsubmit = async ev => {
         ev.preventDefault();
         const btn = $('auth-submit'); btn.disabled = true; ponerMensaje('Un segundo…', true);
         try {
-            const r = await api(modoRegistro ? '/register' : '/login', { method: 'POST', body: { username: $('auth-user').value, password: $('auth-pass').value } });
-            token = r.token; ls.set(TOKEN_K, token); ls.set(USER_K, r.username);
+            const r = await api(modoRegistro ? '/register' : '/login', { method: 'POST', body: { email: $('auth-email').value.trim(), password: $('auth-pass').value } });
+            token = r.token; ls.set(TOKEN_K, token); ls.set(USER_K, r.email);
             await iniciarSesionConDatos();
-            $('salir').hidden = false; $('salir').querySelector('span').textContent = 'Cerrar sesión (' + r.username + ')';
-            $('auth-pass').value = ''; close();
+            $('salir').hidden = false; $('salir').querySelector('span').textContent = 'Cerrar sesión (' + r.email + ')';
+            $('auth-pass').value = ''; verClave(false); close();
         } catch (e) {
             if (token && e.status === 401) token = null;
             ponerMensaje(e instanceof TypeError ? 'No se pudo conectar con el servidor.' : e.message);
