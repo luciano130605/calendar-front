@@ -95,6 +95,10 @@ body {
     -webkit-font-smoothing: antialiased
 }
 
+input {
+    font-size: 16px !important;
+}
+
 button,
 input,
 textarea {
