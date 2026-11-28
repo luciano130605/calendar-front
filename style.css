@@ -1679,3 +1679,9 @@ select:focus { outline: none; border-color: var(--muted) }
 .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; display: grid; place-items: center; border: 0; background: none; color: inherit; opacity: .55; cursor: pointer; border-radius: 8px; padding: 0 }
 .pw-eye:hover, .pw-eye[aria-pressed=true] { opacity: 1 }
 .pw-eye .ic { width: 18px; height: 18px }
+
+/* Panel de avisos */
+#av-estado { margin: 12px 0 0; font-weight: 600; font-size: 14px }
+#av-ios { margin: 6px 0 0 }
+#av-msg { min-height: 1.2em; margin: 10px 0 0; font-size: 13px; color: #e5484d }
+#av-msg.ok { color: inherit; opacity: .7 }

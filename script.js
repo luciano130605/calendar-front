@@ -465,62 +465,23 @@ Va DESPUÉS del <script> principal. Usa events, render, openModal, etc. del scri
         });
         if (n.length > 4) lista.appendChild(el('span', 'lbl', 'y ' + (n.length - 4) + ' más'));
         A.appendChild(lista);
-        if (window.Notification && Notification.permission === 'default') {
+        if (window.Notification && Notification.permission === 'default' && !window.pushActivo) {
             const b = el('button', 'btn', 'Activar avisos'); b.onclick = pedirPermiso; A.appendChild(b);
         }
     }
 
-    // Avisos del sistema. En el celular solo funcionan a través del service worker.
-    let sw = null;
-    try { if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').then(r => { sw = r }).catch(() => { }) } catch (e) { }
-    function mostrar(tit, body, tag) {
-        const o = { body, tag, icon: 'icon-192.png', badge: 'icon-192.png', lang: 'es' };
-        try { if (sw && sw.showNotification) { sw.showNotification(tit, o).catch(() => { }); return } new Notification(tit, o) } catch (e) { }
-    }
+    // Avisos: los manda el servidor por push (push.js). Acá solo se registra el service worker y se abre el panel.
+    try { if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => { }) } catch (e) { }
     const nb = $('avisos'), nbt = nb.querySelector('span');
     function estadoAvisos() {
-        if (!window.Notification) { nb.hidden = true; return }
+        if (!window.Notification || !('serviceWorker' in navigator)) { nbt.textContent = 'Avisos'; return }
         const p = Notification.permission;
-        nbt.textContent = p === 'granted' ? 'Avisos activados' : p === 'denied' ? 'Avisos bloqueados' : 'Activar avisos';
-        nb.title = p === 'granted' ? 'Tocá para probar un aviso' : p === 'denied' ? 'Habilitá las notificaciones de este sitio en el navegador' : 'Recibí un aviso cuando se acerca una fecha';
+        nbt.textContent = p === 'denied' ? 'Avisos bloqueados' : window.pushActivo ? 'Avisos activados' : 'Activar avisos';
     }
-    function pedirPermiso() {
-        const listo = () => { estadoAvisos(); aviso(); notif() };
-        try { const r = Notification.requestPermission(listo); if (r && r.then) r.then(listo) } catch (e) { }
-    }
-    nb.onclick = () => {
-        if (!window.Notification) return;
-        if (Notification.permission === 'granted') mostrar('Calendario', 'Así se van a ver tus avisos.', 'prueba');
-        else if (Notification.permission === 'default') pedirPermiso();
-        else nbt.textContent = 'Bloqueados en el navegador';
-    };
-    const NK = 'calendario-notif';
-    function notif() {
-        try {
-            if (!window.Notification || Notification.permission !== 'granted') return;
-            const ahora = new Date(), h = iso(ahora);
-            let st = null; try { st = JSON.parse(localStorage.getItem(NK)) } catch (e) { }
-            if (!st || st.dia !== h || !Array.isArray(st.ids) || !Array.isArray(st.horas)) st = { dia: h, ids: [], horas: [] };
-            // Resumen del día: cada fecha se avisa una vez por día mientras esté en su ventana.
-            const n = events.filter(e => avisable(e) && !st.ids.includes(e.id)).sort(ord);
-            if (n.length) {
-                n.forEach(e => st.ids.push(e.id));
-                mostrar(n.length === 1 ? titulo(n[0]) : n.length + ' fechas cerca',
-                    n.length === 1 ? estadoFecha(n[0]) + (n[0].hora ? ' · ' + n[0].hora + ' h' : '') : n.map(e => titulo(e) + ' · ' + estadoFecha(e)).join('\n'), 'resumen-' + h);
-            }
-            // Una hora antes de las fechas de hoy que tienen hora.
-            const min = ahora.getHours() * 60 + ahora.getMinutes();
-            events.filter(e => pend(e) && avisoDe(e) !== 'no' && e.hora && e.date === h && !st.horas.includes(e.id)).forEach(e => {
-                const [hh, mm] = e.hora.split(':').map(Number), falta = hh * 60 + mm - min;
-                if (falta < 0 || falta > 60) return;
-                st.horas.push(e.id);
-                mostrar(titulo(e), falta ? 'A las ' + e.hora + ' h, en ' + falta + ' min' : 'Es ahora, ' + e.hora + ' h', 'hora-' + e.id);
-            });
-            localStorage.setItem(NK, JSON.stringify(st));
-        } catch (e) { }
-    }
-    setInterval(notif, 60000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) { notif(); estadoAvisos() } });
+    window.estadoAvisos = estadoAvisos;
+    const pedirPermiso = () => window.abrirAvisos && window.abrirAvisos();
+    nb.onclick = pedirPermiso;
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) estadoAvisos() });
 
     const MAP = { agenda: pAgenda, mats: pMats, stats: pStats };
     const pant = () => { P.replaceChildren(); MAP[cur]() };
@@ -538,5 +499,5 @@ Va DESPUÉS del <script> principal. Usa events, render, openModal, etc. del scri
         const i = '1234'.indexOf(e.key); if (i > -1) go(V[i][0]);
     });
 
-    estadoAvisos(); go('cal'); notif();
+    estadoAvisos(); go('cal');
 })();

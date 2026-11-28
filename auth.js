@@ -25,8 +25,13 @@
     const valido = e => e && typeof e.date === 'string' && e.materia;
     const guardarLocal = () => { try { localStorage.setItem(KEY, JSON.stringify(events)) } catch (e) { } };
 
+    // Para push.js: llamadas a la API con la sesión actual.
+    window.apiCal = api;
+    window.haySesion = () => !!token;
+
     function salir(msg) {
         clearTimeout(timer);
+        if (window.pushSalir) window.pushSalir(); // da de baja este dispositivo antes de perder el token
         token = null; ls.del(TOKEN_K); ls.del(USER_K); ls.del(PEND_K); ls.del(KEY);
         events = []; render();
         $('salir').hidden = true;
@@ -93,6 +98,7 @@
             await iniciarSesionConDatos();
             $('salir').hidden = false; $('salir').querySelector('span').textContent = 'Cerrar sesión (' + r.email + ')';
             $('auth-pass').value = ''; verClave(false); close();
+            if (window.pushSesion) window.pushSesion();
         } catch (e) {
             if (token && e.status === 401) token = null;
             ponerMensaje(e instanceof TypeError ? 'No se pudo conectar con el servidor.' : e.message);
