@@ -1685,3 +1685,18 @@ select:focus { outline: none; border-color: var(--muted) }
 #av-ios { margin: 6px 0 0 }
 #av-msg { min-height: 1.2em; margin: 10px 0 0; font-size: 13px; color: #e5484d }
 #av-msg.ok { color: inherit; opacity: .7 }
+
+/* Links en notas */
+.nlink { color: var(--parcial); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-word; -webkit-tap-highlight-color: transparent }
+.nlink:hover { opacity: .8 }
+.preview-note .nlink { display: inline; padding: 2px 0 }
+.note-links { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px }
+.note-links[hidden] { display: none }
+.chip-link { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-decoration: none;
+  font-size: 12.5px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); min-height: 32px; line-height: 20px }
+#preview-content, .preview-note { min-width: 0; max-width: 100% }
+@media (max-width: 640px) {
+  .preview-note { padding: 10px; font-size: 15px }
+  .chip-link { font-size: 13px; padding: 7px 12px; min-height: 36px }
+  .note-field textarea { font-size: 16px } /* evita el zoom automático en iPhone */
+}

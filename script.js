@@ -49,6 +49,33 @@ const cuenta = e => {
 const ord = (a, b) => (fechaPendiente(a) + (a.hora || '99')).localeCompare(fechaPendiente(b) + (b.hora || '99'));
 const notasDe = e => Array.isArray(e.notas) ? e.notas : (e.nota ? [e.nota] : []);
 const textoNotas = e => notasDe(e).join(' · ');
+// Links en las notas: http(s)://..., www.... Se arman como nodos (nunca innerHTML) y solo con http/https.
+const RE_LINK = /\b(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+const hrefDe = t => { const u = /^www\./i.test(t) ? 'https://' + t : t; try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null } catch (e) { return null } };
+// Saca la puntuación pegada al final ("ver https://x.com." o "(https://x.com)") sin romper links con paréntesis.
+const sinCola = t => {
+    let u = t;
+    while (/[.,;:!?)\]]$/.test(u)) {
+        const c = u.slice(-1);
+        if (c === ')' && (u.match(/\(/g) || []).length >= (u.match(/\)/g) || []).length) break;
+        u = u.slice(0, -1);
+    }
+    return [u, t.slice(u.length)];
+};
+function conLinks(texto) {
+    const f = document.createDocumentFragment(); let i = 0;
+    for (const m of texto.matchAll(RE_LINK)) {
+        const [url, cola] = sinCola(m[0]), href = hrefDe(url);
+        f.append(texto.slice(i, m.index));
+        if (href) { const a = el('a', 'nlink', url.replace(/^https?:\/\//i, '')); a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.title = href; f.append(a, cola) }
+        else f.append(m[0]);
+        i = m.index + m[0].length;
+    }
+    f.append(texto.slice(i)); return f;
+}
+const linksDe = texto => [...texto.matchAll(RE_LINK)].map(m => hrefDe(sinCola(m[0])[0])).filter(Boolean);
+// Para listas y tarjetas: los links largos se muestran solo con el dominio.
+const notasCortas = e => textoNotas(e).replace(RE_LINK, t => { const h = hrefDe(sinCola(t)[0]); return h ? '🔗 ' + new URL(h).hostname.replace(/^www\./, '') + sinCola(t)[1] : t });
 const pend = e => !e.hecho && diff(fin(e)) >= 0;
 const AVISOS = ['0', '1', '3', '7', 'no'];
 const avisoDe = e => AVISOS.includes(String(e.aviso)) ? String(e.aviso) : '1';
@@ -146,7 +173,7 @@ function render() {
         const ev = all.filter(e => e.date <= k && fin(e) >= k).sort(ord);
         ev.filter(e => !(e.type === 'recordatorio' && fin(e) > e.date)).forEach(e => {
             const b = el('button', 'chip ' + e.type + (e.hecho ? ' done' : ''), (e.hecho ? '✓ ' : '') + titulo(e));
-            b.title = estadoFecha(e) + ' · ' + e.materia + (e.hora ? ', ' + e.hora + ' h' : '') + (textoNotas(e) ? ' - ' + textoNotas(e) : '');
+            b.title = estadoFecha(e) + ' · ' + e.materia + (e.hora ? ', ' + e.hora + ' h' : '') + (textoNotas(e) ? ' - ' + notasCortas(e) : '');
             b.onclick = x => { x.stopPropagation(); openPreview(e) };
             c.appendChild(b);
         });
@@ -182,7 +209,7 @@ function render() {
     if (!evs.length && !festivosSel.length) dp.appendChild(el('div', 'empty', 'Sin fechas este día.'));
     evs.forEach(e => {
         const b = el('button', 'dprow ' + e.type + (e.hecho ? ' done' : ''));
-        b.append(el('span', 'tag ' + e.type, cap(e.type)), el('b', null, e.materia), el('small', null, [estadoFecha(e), e.hora && e.hora + ' h', textoNotas(e)].filter(Boolean).join(' · ')));
+        b.append(el('span', 'tag ' + e.type, cap(e.type)), el('b', null, e.materia), el('small', null, [estadoFecha(e), e.hora && e.hora + ' h', notasCortas(e)].filter(Boolean).join(' · ')));
         b.onclick = () => openPreview(e); dp.appendChild(b);
     });
 
@@ -201,7 +228,7 @@ function render() {
         dd.appendChild(el('span', null, DIAS[(d.getDay() + 6) % 7] + (modo === 'mes' ? '' : ' ' + d.toLocaleDateString('es-AR', { month: 'short' }).replace('.', ''))));
         const mm = el('div', 'm'); mm.appendChild(el('b', null, e.materia));
         mm.appendChild(cuenta(e));
-        const detalles = [rangoTexto(e), e.hora && e.hora + ' h', e.calif && 'Nota ' + e.calif, textoNotas(e)].filter(Boolean).join(' · ');
+        const detalles = [rangoTexto(e), e.hora && e.hora + ' h', e.calif && 'Nota ' + e.calif, notasCortas(e)].filter(Boolean).join(' · ');
         if (detalles) mm.appendChild(el('span', 'row-details', detalles));
         mn.append(dd, mm, el('span', 'tag ' + e.type, cap(e.type)));
         mn.onclick = () => openPreview(e);
@@ -212,12 +239,18 @@ function render() {
 
 function agregarNota(value = '') {
     const wrap = el('div', 'note-field'), area = el('textarea'), footer = el('div', 'note-footer');
-    area.maxLength = 500; area.value = value; area.placeholder = 'Aula, temas, si es grupal…';
+    area.maxLength = 2000; area.value = value; area.placeholder = 'Aula, temas, si es grupal…';
     area.setAttribute('aria-label', 'Nota');
     const count = el('span'), remove = el('button', 'note-remove', 'Quitar');
     remove.type = 'button'; remove.onclick = () => wrap.remove();
-    area.oninput = () => { count.textContent = area.value.length + ' / 500' };
-    area.oninput(); footer.append(count, remove); wrap.append(area, footer); $('notas').appendChild(wrap);
+    // Los links de la nota se pueden abrir desde acá mientras se edita.
+    const links = el('div', 'note-links');
+    area.oninput = () => {
+        count.textContent = area.value.length + ' / 2000';
+        links.replaceChildren(...[...new Set(linksDe(area.value))].slice(0, 10).map(h => { const a = el('a', 'nlink chip-link', '🔗 ' + h.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')); a.href = h; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a }));
+        links.hidden = !links.childElementCount;
+    };
+    area.oninput(); footer.append(count, remove); wrap.append(area, links, footer); $('notas').appendChild(wrap);
 }
 $('addnota').onclick = () => { agregarNota(); $('notas').lastElementChild.querySelector('textarea').focus() };
 
@@ -231,7 +264,7 @@ function openPreview(e) {
     const notes = notasDe(e);
     if (notes.length) {
         content.appendChild(el('div', 'lbl', 'Notas'));
-        notes.forEach(n => content.appendChild(el('p', 'preview-note', n)));
+        notes.forEach(n => { const p = el('p', 'preview-note'); p.appendChild(conLinks(n)); content.appendChild(p) });
     }
     $('preview-grade').hidden = true; $('preview-calif').value = e.calif || '';
     $('preview-delete').textContent = 'Eliminar';
@@ -318,7 +351,7 @@ $('bkimp').onclick = () => {
         const ids = new Set(events.map(e => e.id)); let n = 0;
         a.forEach(e => {
             if (e && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && TIPOS[e.type] && e.materia && !ids.has(e.id)) {
-                events.push({ id: e.id || Date.now() + 'i' + n, type: e.type, materia: String(e.materia).slice(0, 60), date: e.date, endDate: typeof e.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.endDate) && e.endDate >= e.date ? e.endDate : '', hora: e.hora || '', notas: notasDe(e).map(n => String(n).slice(0, 500)), nota: '', hecho: !!e.hecho, calif: String(e.calif || '').slice(0, 5), aviso: avisoDe(e) }); n++;
+                events.push({ id: e.id || Date.now() + 'i' + n, type: e.type, materia: String(e.materia).slice(0, 60), date: e.date, endDate: typeof e.endDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(e.endDate) && e.endDate >= e.date ? e.endDate : '', hora: e.hora || '', notas: notasDe(e).map(n => String(n).slice(0, 2000)), nota: '', hecho: !!e.hecho, calif: String(e.calif || '').slice(0, 5), aviso: avisoDe(e) }); n++;
             }
         });
         save(); render(); $('bkmsg').textContent = n + (n === 1 ? ' fecha importada.' : ' fechas importadas.');
@@ -373,7 +406,7 @@ Va DESPUÉS del <script> principal. Usa events, render, openModal, etc. del scri
     const item = e => {
         const b = el('button', 'it ' + e.type + (e.hecho ? ' done' : ''));
         b.append(el('span', 'tag ' + e.type, cap(e.type)), el('b', null, e.materia),
-            el('small', null, [e.hora && e.hora + ' h', !isNaN(num(e)) && 'Nota ' + e.calif, textoNotas(e)].filter(Boolean).join(' · ')), cuenta(e));
+            el('small', null, [e.hora && e.hora + ' h', !isNaN(num(e)) && 'Nota ' + e.calif, notasCortas(e)].filter(Boolean).join(' · ')), cuenta(e));
         b.onclick = () => openPreview(e); return b;
     };
 
